@@ -1,0 +1,56 @@
+:root {
+  /* Deep Navy & Midnight-Blue Galaxy Palette */
+  --bg-void: #030712;
+  --bg-midnight: #060d1f;
+  --bg-navy: #0a142d;
+  --bg-card: rgba(13, 24, 52, 0.78);
+  --bg-card-elevated: rgba(18, 33, 70, 0.88);
+  --bg-card-solid: #0f1c3d;
+  --bg-input: rgba(7, 14, 33, 0.85);
+
+  /* Borders & Glows */
+  --border-subtle: rgba(125, 211, 252, 0.14);
+  --border-active: rgba(56, 189, 248, 0.55);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --glow-blue: 0 0 28px rgba(56, 189, 248, 0.18);
+  --glow-indigo: 0 0 42px rgba(99, 102, 241, 0.2);
+
+  /* Typography */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  /* Accents */
+  --accent-sky: #38bdf8;
+  --accent-cyan: #7dd3fc;
+  --accent-indigo: #818cf8;
+  --accent-deep-indigo: #4f46e5;
+  --accent-emerald: #34d399;
+  --accent-amber: #fbbf24;
+  --accent-rose: #fb7185;
+
+  /* Status Backgrounds */
+  --status-success-bg: rgba(16, 185, 129, 0.14);
+  --status-warn-bg: rgba(245, 158, 11, 0.14);
+  --status-danger-bg: rgba(244, 63, 94, 0.14);
+  --status-info-bg: rgba(56, 189, 248, 0.12);
+
+  /* Type Scale & Font */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  /* Radii & Spacing */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 9999px;
+  --container-max: 1180px;
+
+  /* Shadows */
+  --shadow-card: 0 18px 45px rgba(2, 6, 23, 0.55);
+  --shadow-btn: 0 8px 24px rgba(56, 189, 248, 0.28);
+
+  /* Transitions */
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}

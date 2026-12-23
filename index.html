@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mystery Miles — Your Personality. Your Budget. Your Next Adventure.</title>
+  <meta
+    name="description"
+    content="Mystery Miles is a person-first travel discovery platform: start with your budget, preferences, and timing to reveal personalized destinations, stays, and journeys."
+  />
+  <link rel="stylesheet" href="./src/styles/tokens.css" />
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <div class="galaxy-backdrop" aria-hidden="true">
+    <div class="galaxy-stars galaxy-stars--far"></div>
+    <div class="galaxy-stars galaxy-stars--near"></div>
+    <div class="galaxy-nebula galaxy-nebula--top"></div>
+    <div class="galaxy-nebula galaxy-nebula--bottom"></div>
+  </div>
+
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <button type="button" class="brand-link" data-nav="landing" aria-label="Mystery Miles home">
+        <span class="brand-orb" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <circle cx="18" cy="18" r="15" stroke="url(#brandGrad)" stroke-width="2" />
+            <ellipse cx="18" cy="18" rx="15" ry="6" transform="rotate(-24 18 18)" stroke="rgba(125,211,252,0.55)" stroke-width="1.3" />
+            <circle cx="24" cy="12" r="2.6" fill="#7dd3fc" />
+            <defs>
+              <linearGradient id="brandGrad" x1="3" y1="3" x2="33" y2="33" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8" />
+                <stop offset="1" stop-color="#818cf8" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Mystery Miles</span>
+          <span class="brand-badge">Prototype</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        class="mobile-menu-btn"
+        id="mobile-menu-btn"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+        aria-label="Toggle navigation menu"
+      >
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
+        <button type="button" class="nav-link" data-nav="landing">Overview</button>
+        <button type="button" class="nav-link" data-nav="onboarding">Preferences</button>
+        <button type="button" class="nav-link" data-nav="reveal" id="nav-reveal-btn" disabled title="Complete budget and preferences first">
+          Reveal
+        </button>
+        <button type="button" class="nav-link" data-nav="journey" id="nav-journey-btn" disabled title="Reveal a destination first">
+          My Journey
+        </button>
+        <button type="button" class="nav-link" data-nav="partners">Hotel Partners</button>
+        <button type="button" class="nav-link" data-nav="ecosystem">Community</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="start-exploring">
+          Start Exploring
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div id="app-root" class="app-root">
+      <div class="container loading-shell" role="status" aria-live="polite">
+        <div class="pulse-orb" aria-hidden="true"></div>
+        <p>Preparing Mystery Miles discovery workspace...</p>
+      </div>
+    </div>
+  </main>
+
+  <div id="modal-root" class="modal-root" aria-live="polite"></div>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <div class="footer-brand">Mystery Miles</div>
+        <p class="footer-note">
+          Person-first travel discovery prototype. All prices, travel durations, distances, and partner listings are
+          <strong>illustrative sample data</strong> for planning and evaluation—not live booking quotes or verified availability.
+        </p>
+      </div>
+      <div class="footer-links">
+        <button type="button" class="link-btn" data-nav="landing">How It Works</button>
+        <button type="button" class="link-btn" data-nav="ecosystem">Future Modules</button>
+        <button type="button" class="link-btn" data-action="reset-session">Reset Session</button>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

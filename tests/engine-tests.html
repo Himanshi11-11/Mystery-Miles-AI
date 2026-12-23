@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mystery Miles — Engine &amp; Partner Module Tests</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #060d1f; color: #f1f5f9; padding: 24px; line-height: 1.5; }
+    .pass { color: #34d399; }
+    .fail { color: #fb7185; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Mystery Miles — Engine, Stay &amp; Partner Test Suite</h1>
+  <div id="summary">Running...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import { DESTINATIONS } from '../src/data/destinations.js';
+    import { ACCOMMODATIONS } from '../src/data/accommodations.js';
+    import {
+      calculateTripCostBreakdown,
+      estimateStayCost,
+      evaluateDestinationAccommodations
+    } from '../src/engine/budgetCalculator.js';
+    import { summarizeStayCategories } from '../src/engine/accommodationSearch.js';
+    import { recommendDestinations } from '../src/engine/recommender.js';
+    import { buildPersonalizedItinerary } from '../src/engine/itineraryBuilder.js';
+    import {
+      createPartnerListingDraft,
+      transitionListingStatus,
+      updatePartnerListing,
+      validatePartnerSubmission
+    } from '../src/modules/listingManagement.js';
+    import { defaultAvailabilityProvider } from '../src/modules/availabilityProvider.js';
+
+    const results = [];
+    function assert(name, condition, detail = '') {
+      results.push({ name, passed: Boolean(condition), detail });
+    }
+
+    const rishikesh = DESTINATIONS.find((d) => d.id === 'rishikesh');
+    const rishStay = ACCOMMODATIONS.find((s) => s.destinationId === 'rishikesh');
+    const baseProfile = {
+      currency: 'INR',
+      budgetINR: 30000,
+      travellers: 2,
+      includeTransport: true,
+      durationDays: 4,
+      budgetStrictness: 'strict',
+      interests: ['nature', 'adventure'],
+      pace: 'balanced',
+      accommodationPreference: 'any',
+      dietary: 'vegetarian',
+      comfortLevel: 'comfortable',
+      crowdPreference: 'moderate',
+      companions: 'friends',
+      accessibility: [],
+      preferredMonth: 'nov',
+      preferredSeason: 'autumn',
+      originCity: 'delhi'
+    };
+
+    // 1. Exact trip cost formula check
+    const breakdown = calculateTripCostBreakdown(rishikesh, baseProfile, rishStay);
+    const sum =
+      breakdown.transportINR +
+      breakdown.accommodationINR +
+      breakdown.foodINR +
+      breakdown.activitiesINR +
+      breakdown.miscellaneousINR;
+    assert(
+      'Cost formula equals sum of 5 components',
+      breakdown.totalINR === sum && breakdown.totalINR > 0,
+      `total=${breakdown.totalINR}, sum=${sum}`
+    );
+
+    // 2. Stay unit calculation: bed vs room scaling
+    const bedStay = ACCOMMODATIONS.find((s) => s.pricingUnit === 'per_bed_night');
+    const roomStay = ACCOMMODATIONS.find((s) => s.pricingUnit === 'per_room_night' && s.maxGuestsPerUnit === 2);
+    const bedCost3 = estimateStayCost(bedStay, 3, 4);
+    const roomCost3 = estimateStayCost(roomStay, 3, 4);
+    assert(
+      'Per-bed and per-room unit counts scale accurately for 3 travellers & 4 days (3 nights)',
+      bedCost3.unitsNeeded === 3 && bedCost3.nights === 3 && roomCost3.unitsNeeded === 2,
+      `bedUnits=${bedCost3.unitsNeeded}, roomUnits=${roomCost3.unitsNeeded}`
+    );
+
+    // 3. Strict budget hard guardrail
+    const tightStrict = {
+      ...baseProfile,
+      budgetINR: 16000,
+      travellers: 2,
+      originCity: 'bengaluru',
+      budgetStrictness: 'strict'
+    };
+    const strictRes = recommendDestinations(tightStrict);
+    const anyOverCap = strictRes.allFeasible.some((r) => r.costBreakdown.totalINR > tightStrict.budgetINR);
+    assert(
+      'Strict budget never returns a destination exceeding cap',
+      !anyOverCap,
+      `feasible=${strictRes.allFeasible.length}, excluded=${strictRes.excluded.length}`
+    );
+
+    // 4. Per-stay budget filtering filters out over-budget stays when withinBudgetOnly=true
+    const tightRishProfile = { ...baseProfile, budgetINR: 26500, budgetStrictness: 'strict' };
+    const staysStrict = evaluateDestinationAccommodations('rishikesh', tightRishProfile, { withinBudgetOnly: true });
+    const visibleStrict = staysStrict.filter((s) => s.passesUIFilters);
+    const hiddenEco = staysStrict.find((s) => s.id === 'stay_rish_3'); // ₹3,400 * 3 = ₹10,200 -> > ₹26,500 total
+    assert(
+      'Within-budget filter hides expensive eco stay when total exceeds strict cap',
+      hiddenEco && !hiddenEco.withinTripBudget && !hiddenEco.passesUIFilters && visibleStrict.length >= 2,
+      `visible=${visibleStrict.length}, hiddenEcoTotal=${hiddenEco ? hiddenEco.projectedTripCostINR : 'n/a'}`
+    );
+
+    // 5. Category summary compares lowest-cost options per category
+    const categories = summarizeStayCategories(staysStrict);
+    assert(
+      'Category comparison orders cheapest category first (Hostel < Homestay < Eco)',
+      categories.length === 3 && categories[0].type === 'hostel',
+      categories.map((c) => `${c.type}:${c.cheapestStay.stayCost.totalStayCostINR}`).join(', ')
+    );
+
+    // 6. Accessibility hard filter (step_free)
+    const stepFreeProfile = { ...baseProfile, budgetINR: 60000, accessibility: ['step_free'] };
+    const stepFreeRes = recommendDestinations(stepFreeProfile);
+    const allStepFree =
+      stepFreeRes.allFeasible.length > 0 &&
+      stepFreeRes.allFeasible.every(
+        (r) =>
+          r.destination.accessibility.stepFreeFriendly &&
+          r.recommendedStay &&
+          r.recommendedStay.accessibilityFeatures.includes('step_free')
+      );
+    assert(
+      'Step-free accessibility filter keeps only step-free destinations and stays',
+      allStepFree,
+      `feasible=${stepFreeRes.allFeasible.map((r) => r.destination.id).join(',')}`
+    );
+
+    // 7. Sample listings never claim live verification
+    const anySampleMarkedLive = ACCOMMODATIONS.some((a) => a.listingStatus === 'verified');
+    assert(
+      'Built-in sample listings never represent themselves as verified hotel partners',
+      !anySampleMarkedLive,
+      `statuses=${Array.from(new Set(ACCOMMODATIONS.map((a) => a.listingStatus))).join(',')}`
+    );
+
+    // 8. Partner submission starts as pending & only approved drafts enter discovery
+    const validationErrors = validatePartnerSubmission({ name: 'A' });
+    const draft = createPartnerListingDraft({
+      name: 'Sunset Dune Homestay',
+      type: 'homestay',
+      contactName: 'Rohan Mehta',
+      contactDetails: 'rohan@example.in',
+      destinationId: 'rishikesh',
+      locationArea: 'Tapovan',
+      maxGuestsPerUnit: 2,
+      illustrativeNightlyRate: 1400
+    });
+    const pendingDiscovery = recommendDestinations(baseProfile, undefined, [draft]);
+    const rishPending = pendingDiscovery.allFeasible.find((r) => r.destination.id === 'rishikesh');
+    const draftInPending = rishPending && rishPending.accommodations.some((s) => s.id === draft.id);
+
+    const approvedList = transitionListingStatus([draft], draft.id, 'approved', 'Checked in demo', true);
+    const updatedList = updatePartnerListing(approvedList, draft.id, { illustrativeNightlyRate: 1500 });
+    const approvedDiscovery = recommendDestinations(baseProfile, undefined, updatedList);
+    const rishApproved = approvedDiscovery.allFeasible.find((r) => r.destination.id === 'rishikesh');
+    const draftInApproved = rishApproved && rishApproved.accommodations.some((s) => s.id === draft.id && s.illustrativeNightlyRate === 1500);
+
+    assert(
+      'Partner draft starts pending (excluded from discovery) and enters only when approved',
+      validationErrors.length > 0 && draft.listingStatus === 'pending' && !draft.ownershipVerified && !draftInPending && draftInApproved,
+      `status=${draft.listingStatus}, inPending=${Boolean(draftInPending)}, inApproved=${Boolean(draftInApproved)}`
+    );
+
+    // 9. Availability provider never claims live inventory or booking success
+    const avail = defaultAvailabilityProvider.checkIllustrativeAvailability(rishStay, baseProfile);
+    const enquiry = defaultAvailabilityProvider.createDemoEnquiryPreview(rishStay, baseProfile);
+    assert(
+      'Availability provider strictly reports non-live illustrative status and demo-only enquiry',
+      avail.isLiveInventory === false && enquiry.isLiveBooking === false && enquiry.reservationCreated === false,
+      `liveInv=${avail.isLiveInventory}, liveBook=${enquiry.isLiveBooking}`
+    );
+
+    // 10. Itinerary length & pace check
+    const standardRes = recommendDestinations(baseProfile);
+    const itinerary5 = buildPersonalizedItinerary(
+      standardRes.primaryMatch,
+      { ...baseProfile, durationDays: 5, pace: 'packed' },
+      standardRes.primaryMatch.recommendedStay
+    );
+    assert(
+      'Itinerary builder outputs exact 5 days with 3 slots on middle days for packed pace',
+      itinerary5.length === 5 && itinerary5[1].slots.length === 3,
+      `days=${itinerary5.length}, day2Slots=${itinerary5[1].slots.length}`
+    );
+
+    const passedCount = results.filter((r) => r.passed).length;
+    const summaryEl = document.getElementById('summary');
+    summaryEl.innerHTML = `<strong class="${passedCount === results.length ? 'pass' : 'fail'}">${passedCount} / ${results.length} tests passed</strong>`;
+
+    const listEl = document.getElementById('results');
+    listEl.innerHTML = results
+      .map(
+        (r) =>
+          `<li class="${r.passed ? 'pass' : 'fail'}">${r.passed ? 'PASS' : 'FAIL'}: ${r.name} <small>(${r.detail})</small></li>`
+      )
+      .join('');
+  </script>
+</body>
+</html>
