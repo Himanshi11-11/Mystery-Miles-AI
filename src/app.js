@@ -21,6 +21,15 @@ import {
   validatePartnerSubmission
 } from './modules/listingManagement.js';
 import { defaultAvailabilityProvider } from './modules/availabilityProvider.js';
+import {
+  checkBackendHealth,
+  fetchPartnerListingsFromApi,
+  fetchReportsFromApi,
+  reviewPartnerListingOnApi,
+  submitInaccuracyReportToApi,
+  submitPartnerListingToApi,
+  updatePartnerListingOnApi
+} from './services/apiClient.js';
 
 const STORAGE_KEY = 'mystery_miles_prototype_v1';
 
@@ -94,7 +103,8 @@ function createInitialState() {
     partnerFormSuccess: '',
     partnerListings: [],
     editingListingId: null,
-    inaccuracyReports: []
+    inaccuracyReports: [],
+    backendConnected: false
   };
 }
 
@@ -512,16 +522,31 @@ document.addEventListener('click', (event) => {
       const stays = getCurrentEvaluatedStays(state.selectedDestinationId);
       const stay = stays.find((s) => s.id === stayId);
       if (stay) {
-        const report = createInaccuracyReport(
-          stay.id,
-          stay.name,
-          'Flagged by traveller for price, distance, or accessibility review'
-        );
-        state.inaccuracyReports = [report, ...(state.inaccuracyReports || [])];
-        state.modalFeedback =
-          'Thank you — inaccuracy report logged in your prototype session (visible in Ecosystem & Partners -> Listing Management).';
-        saveState();
-        renderModal();
+        const reason = 'Flagged by traveller for price, distance, or accessibility review';
+        if (state.backendConnected) {
+          submitInaccuracyReportToApi(stay.id, stay.name, reason)
+            .then((report) => {
+              state.inaccuracyReports = [report, ...(state.inaccuracyReports || [])];
+              state.modalFeedback =
+                'Thank you — inaccuracy report saved to SQLite backend (visible in Hotel Partners -> Listing Management).';
+              saveState();
+              renderModal();
+            })
+            .catch(() => {
+              const report = createInaccuracyReport(stay.id, stay.name, reason);
+              state.inaccuracyReports = [report, ...(state.inaccuracyReports || [])];
+              state.modalFeedback = 'Logged in session fallback.';
+              saveState();
+              renderModal();
+            });
+        } else {
+          const report = createInaccuracyReport(stay.id, stay.name, reason);
+          state.inaccuracyReports = [report, ...(state.inaccuracyReports || [])];
+          state.modalFeedback =
+            'Thank you — inaccuracy report logged in your prototype session (visible in Hotel Partners -> Listing Management).';
+          saveState();
+          renderModal();
+        }
       }
       break;
     }
@@ -592,12 +617,28 @@ document.addEventListener('click', (event) => {
         render();
         return;
       }
-      const draft = createPartnerListingDraft(state.partnerForm);
-      state.partnerListings = [draft, ...(state.partnerListings || [])];
-      state.partnerForm = createDefaultPartnerForm();
-      state.partnerFormError = '';
-      state.partnerFormSuccess = `Draft "${draft.name}" submitted with status: Pending Verification (Prototype). Manage or review it below.`;
-      render();
+      const payload = { ...state.partnerForm };
+      if (state.backendConnected) {
+        submitPartnerListingToApi(payload)
+          .then((created) => {
+            state.partnerListings = [created, ...(state.partnerListings || [])];
+            state.partnerForm = createDefaultPartnerForm();
+            state.partnerFormError = '';
+            state.partnerFormSuccess = `Draft "${created.name}" saved to SQLite with status: Pending Verification.`;
+            render();
+          })
+          .catch((err) => {
+            state.partnerFormError = err.message || 'Could not save listing to backend.';
+            render();
+          });
+      } else {
+        const draft = createPartnerListingDraft(payload);
+        state.partnerListings = [draft, ...(state.partnerListings || [])];
+        state.partnerForm = createDefaultPartnerForm();
+        state.partnerFormError = '';
+        state.partnerFormSuccess = `Draft "${draft.name}" submitted with status: Pending Verification (Prototype). Manage or review it below.`;
+        render();
+      }
       break;
     }
 
@@ -616,43 +657,98 @@ document.addEventListener('click', (event) => {
       const rateEl = document.getElementById('edit-listing-rate');
       const roomEl = document.getElementById('edit-listing-room');
       const availEl = document.getElementById('edit-listing-avail');
-      state.partnerListings = updatePartnerListing(state.partnerListings, listingId, {
+      const patch = {
         illustrativeNightlyRate: rateEl ? Number(rateEl.value) : undefined,
         roomTypeLabel: roomEl ? roomEl.value : undefined,
         demoAvailability: availEl ? availEl.value : undefined
-      });
-      state.editingListingId = null;
-      if (state.recommendations) {
-        state.recommendations = recommendDestinations(
-          state.profile,
-          undefined,
-          getApprovedPartnerListings()
-        );
-        syncActiveCostBreakdown();
+      };
+      if (state.backendConnected) {
+        updatePartnerListingOnApi(listingId, patch)
+          .then((updated) => {
+            state.partnerListings = state.partnerListings.map((l) =>
+              l.id === listingId ? updated : l
+            );
+            state.editingListingId = null;
+            if (state.recommendations) {
+              state.recommendations = recommendDestinations(
+                state.profile,
+                undefined,
+                getApprovedPartnerListings()
+              );
+              syncActiveCostBreakdown();
+            }
+            render();
+          })
+          .catch(() => {
+            state.partnerListings = updatePartnerListing(state.partnerListings, listingId, patch);
+            state.editingListingId = null;
+            render();
+          });
+      } else {
+        state.partnerListings = updatePartnerListing(state.partnerListings, listingId, patch);
+        state.editingListingId = null;
+        if (state.recommendations) {
+          state.recommendations = recommendDestinations(
+            state.profile,
+            undefined,
+            getApprovedPartnerListings()
+          );
+          syncActiveCostBreakdown();
+        }
+        render();
       }
-      render();
       break;
     }
 
     case 'review-listing': {
       const listingId = actionEl.getAttribute('data-listing-id');
       const status = actionEl.getAttribute('data-status');
-      state.partnerListings = transitionListingStatus(
-        state.partnerListings,
-        listingId,
-        status,
-        `Demo review set status to ${status}`,
-        status === 'approved'
-      );
-      if (state.recommendations) {
-        state.recommendations = recommendDestinations(
-          state.profile,
-          undefined,
-          getApprovedPartnerListings()
+      const reviewNote = `Demo review set status to ${status}`;
+      const ownershipVerified = status === 'approved';
+      if (state.backendConnected) {
+        reviewPartnerListingOnApi(listingId, status, reviewNote, ownershipVerified)
+          .then((updated) => {
+            state.partnerListings = state.partnerListings.map((l) =>
+              l.id === listingId ? updated : l
+            );
+            if (state.recommendations) {
+              state.recommendations = recommendDestinations(
+                state.profile,
+                undefined,
+                getApprovedPartnerListings()
+              );
+              syncActiveCostBreakdown();
+            }
+            render();
+          })
+          .catch(() => {
+            state.partnerListings = transitionListingStatus(
+              state.partnerListings,
+              listingId,
+              status,
+              reviewNote,
+              ownershipVerified
+            );
+            render();
+          });
+      } else {
+        state.partnerListings = transitionListingStatus(
+          state.partnerListings,
+          listingId,
+          status,
+          reviewNote,
+          ownershipVerified
         );
-        syncActiveCostBreakdown();
+        if (state.recommendations) {
+          state.recommendations = recommendDestinations(
+            state.profile,
+            undefined,
+            getApprovedPartnerListings()
+          );
+          syncActiveCostBreakdown();
+        }
+        render();
       }
-      render();
       break;
     }
 
@@ -737,4 +833,33 @@ if (mobileBtn) {
   });
 }
 
+async function hydrateFromBackend() {
+  const health = await checkBackendHealth();
+  if (!health || health.status !== 'ok') {
+    state.backendConnected = false;
+    return;
+  }
+  state.backendConnected = true;
+  try {
+    const [listings, reports] = await Promise.all([
+      fetchPartnerListingsFromApi(),
+      fetchReportsFromApi()
+    ]);
+    state.partnerListings = listings;
+    state.inaccuracyReports = reports;
+    if (state.recommendations) {
+      state.recommendations = recommendDestinations(
+        state.profile,
+        undefined,
+        getApprovedPartnerListings()
+      );
+      syncActiveCostBreakdown();
+    }
+    render();
+  } catch {
+    // Keep existing local state cleanly
+  }
+}
+
 render();
+hydrateFromBackend();

@@ -31,7 +31,12 @@ export function renderPartnerPortalSection(state) {
             <strong>Pending Verification</strong> in your local session—never automatically verified.
           </p>
         </div>
-        <span class="pill pill-warn">No Auth / No File Upload Active</span>
+        <div class="flex-wrap">
+          <span class="pill ${state.backendConnected ? 'pill-success' : 'pill'}">
+            ${state.backendConnected ? 'SQLite Backend Connected' : 'Local Session Mode (Static)'}
+          </span>
+          <span class="pill pill-warn">No Auth / No File Upload Active</span>
+        </div>
       </div>
 
       <form id="partner-registration-form" onsubmit="return false;">
